@@ -138,7 +138,7 @@ def suggest(
 
     for attempt in range(_MAX_RETRIES + 1):
         try:
-            raw = call_json(prompt=prompt, system=system)
+            raw = call_json(prompt=prompt, system=system, chain="preprocess")
             return _parse_and_validate(raw, actual_columns)
         except (json.JSONDecodeError, ValueError, ValidationError) as exc:
             last_exc = exc

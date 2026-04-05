@@ -7,5 +7,5 @@ import json
 def analyze(eda_report: dict) -> dict:
     context = build_context(eda_report)
     prompt = USER_PROMPT_TEMPLATE.format(context=json.dumps(context, ensure_ascii=False))
-    raw = call_json(prompt=prompt, system=SYSTEM_PROMPT)
+    raw = call_json(prompt=prompt, system=SYSTEM_PROMPT, chain="eda")
     return json.loads(raw)

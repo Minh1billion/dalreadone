@@ -8,6 +8,7 @@ import { useSuggest } from '../hooks/useSuggest'
 import { FilePanelSidebar } from '../components/projects/FilePanelSidebar'
 import { EDASection } from '../components/projects/eda/EDASection'
 import { PreprocessSection } from '../components/projects/preprocess/PreprocessSection'
+import { LLMStatsWidget } from '../components/ui/LLMStatsWidget'
 
 const SIDEBAR_MIN     = 180
 const SIDEBAR_MAX     = 480
@@ -60,20 +61,25 @@ export default function ProjectPage() {
   return (
     <div className='flex h-[calc(100vh-56px)] bg-gray-50 overflow-hidden select-none'>
 
-      <div style={{ width: sidebarWidth }} className='shrink-0 h-full'>
-        <FilePanelSidebar
-          files={panel.files}
-          activeFileId={activeFileId}
-          isLoading={panel.isLoading}
-          isUploading={panel.isUploading}
-          uploadProgress={panel.uploadProgress ?? 0}
-          uploadError={panel.uploadError}
-          inputRef={panel.inputRef}
-          onSelectFile={(id) => { setActiveFileId(id === activeFileId ? null : id); eda.reset(); }}
-          onDelete={panel.handleDelete}
-          onTriggerFilePicker={panel.triggerFilePicker}
-          onFileChange={panel.handleFileChange}
-        />
+      <div style={{ width: sidebarWidth }} className='shrink-0 h-full flex flex-col'>
+        <div className='flex-1 overflow-hidden'>
+          <FilePanelSidebar
+            files={panel.files}
+            activeFileId={activeFileId}
+            isLoading={panel.isLoading}
+            isUploading={panel.isUploading}
+            uploadProgress={panel.uploadProgress ?? 0}
+            uploadError={panel.uploadError}
+            inputRef={panel.inputRef}
+            onSelectFile={(id) => { setActiveFileId(id === activeFileId ? null : id); eda.reset(); }}
+            onDelete={panel.handleDelete}
+            onTriggerFilePicker={panel.triggerFilePicker}
+            onFileChange={panel.handleFileChange}
+          />
+        </div>
+        <div className='p-2 border-t border-gray-100'>
+          <LLMStatsWidget />
+        </div>
       </div>
 
       <div
