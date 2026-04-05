@@ -12,9 +12,14 @@ Pipeline step ordering (strict):
 
 COMMON_RULES = """
 Hard rules:
+- CRITICAL: Every column name in every "cols" array MUST exist in meta.columns. Do not invent column names.
+- CRITICAL: The output steps[] array MUST follow the ordering above exactly. Drop comes first, scaling comes last.
+- CRITICAL: For cast operation, "cols" MUST be an explicit list of column names (same keys as dtype_map). Never use cols: null for cast.
+- CRITICAL: For missing strategy "mean" or "median", "cols" MUST be an explicit list containing ONLY numeric columns. Never use cols: null for mean/median imputation.
+- CRITICAL: For missing strategy "mode", "cols" MUST be an explicit list containing ONLY categorical columns. Never use cols: null for mode imputation.
 - Never scale or encode the target column.
 - Never apply outlier or scaling operations to categorical columns.
-- cols: null means apply to all columns at that pipeline point — use only when safe.
+- cols: null means apply to all columns at that pipeline point — use only when safe and no drops have occurred.
 - For ordinal encoding, always provide explicit order list if column levels are known.
 - Return ONLY a valid JSON array of step objects. No explanation, no markdown, no wrapping object.
 """.strip()
@@ -41,6 +46,7 @@ Available operations and strategies:
 {ORDERING_RULES}
 
 Instructions:
+- Before using any column name, verify it exists in meta.columns. Ignore drop_candidates or semantic_types entries whose column is not in meta.columns.
 - Use drop_candidates from the review as the primary signal for drop_columns.
 - Use semantic_types to determine encoding type and cast targets.
 - Use issues to decide missing/outlier strategy and severity threshold (include severity medium and above).

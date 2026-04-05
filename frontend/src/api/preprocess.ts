@@ -22,12 +22,11 @@ export type PreprocessConfirmed = {
 
 export type SuggestTask = {
   task_id:        string
-  review_task_id: string
+  eda_task_id:    string
+  review_task_id: string | null
   status:         SuggestStatus
   progress:       number
-  steps:          OperationConfig[] | null
-  usage:          Record<string, unknown> | null
-  ast_errors:     string[] | null
+  result:         OperationConfig[] | null
   error:          string | null
 }
 
@@ -97,14 +96,20 @@ export const preprocessApi = {
 }
 
 export const suggestApi = {
-  start: (reviewTaskId: string) =>
-    api.post<{ task_id: string }>(`/preprocess/suggest/${reviewTaskId}`),
+  start: (edaTaskId: string, reviewTaskId: string) =>
+    api.post<{ task_id: string }>('/preprocess/suggest', {
+      eda_task_id:    edaTaskId,
+      review_task_id: reviewTaskId,
+    }),
 
   startFromEda: (edaTaskId: string) =>
-    api.post<{ task_id: string }>(`/preprocess/suggest/from-eda/${edaTaskId}`),
+    api.post<{ task_id: string }>('/preprocess/suggest', {
+      eda_task_id:    edaTaskId,
+      review_task_id: null,
+    }),
 
   status: (taskId: string) =>
-    api.get<SuggestTask>(`/preprocess/suggest/status/${taskId}`),
+    api.get<SuggestTask>(`/preprocess/suggest/${taskId}`),
 
   cancel: (taskId: string) =>
     api.delete(`/preprocess/suggest/${taskId}`),

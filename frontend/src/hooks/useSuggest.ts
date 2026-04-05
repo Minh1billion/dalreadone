@@ -1,93 +1,108 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { suggestApi, type SuggestTask, type OperationConfig } from '../api/preprocess'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { suggestApi, type OperationConfig, type SuggestTask } from '../api/preprocess'
+
+const POLL_INTERVAL = 1500
+
+type SuggestState = {
+  taskId:     string | null
+  status:     SuggestTask['status'] | null
+  progress:   number
+  steps:      OperationConfig[] | null
+  startError: string | null
+  taskError:  string | null
+}
+
+const INITIAL: SuggestState = {
+  taskId:     null,
+  status:     null,
+  progress:   0,
+  steps:      null,
+  startError: null,
+  taskError:  null,
+}
 
 export function useSuggest() {
-  const qc = useQueryClient()
-  const [taskId,      setTaskId]      = useState<string | null>(null)
-  const [starting,    setStarting]    = useState(false)
-  const [startError,  setStartError]  = useState<string | null>(null)
-  const [finalTask,   setFinalTask]   = useState<SuggestTask | null>(null)
-  const fetchingFinal = useRef(false)
+  const [state,    setState]    = useState<SuggestState>(INITIAL)
+  const [starting, setStarting] = useState(false)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const taskQuery = useQuery<SuggestTask>({
-    queryKey: ['suggest-task', taskId],
-    enabled:  !!taskId,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'done' || status === 'error' ? false : 1500
-    },
-    queryFn: async () => {
-      const { data } = await suggestApi.status(taskId!)
-      return data
-    },
-  })
-
-  useEffect(() => {
-    const data = taskQuery.data
-    if (!data) return
-    if ((data.status === 'done' || data.status === 'error') && !fetchingFinal.current) {
-      fetchingFinal.current = true
-      suggestApi.status(data.task_id).then(res => {
-        setFinalTask(res.data)
-      }).catch(() => {
-        setFinalTask(data)
-      })
+  const stopPoll = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
     }
-  }, [taskQuery.data?.status, taskQuery.data?.task_id])
+  }, [])
 
-  const _doStart = useCallback(async (fn: () => Promise<{ data: { task_id: string } }>) => {
+  const startPoll = useCallback((taskId: string) => {
+    stopPoll()
+    pollRef.current = setInterval(async () => {
+      try {
+        const { data } = await suggestApi.status(taskId)
+        setState(prev => ({
+          ...prev,
+          status:    data.status,
+          progress:  data.progress,
+          steps:     data.result,
+          taskError: data.status === 'error' ? (data.error ?? 'Unknown error') : null,
+        }))
+        if (data.status === 'done' || data.status === 'error') {
+          stopPoll()
+        }
+      } catch {
+        stopPoll()
+        setState(prev => ({ ...prev, taskError: 'Failed to fetch suggest status' }))
+      }
+    }, POLL_INTERVAL)
+  }, [stopPoll])
+
+  const start = useCallback(async (reviewTaskId: string, edaTaskId: string) => {
     setStarting(true)
-    setStartError(null)
-    setTaskId(null)
-    setFinalTask(null)
-    fetchingFinal.current = false
-    qc.removeQueries({ queryKey: ['suggest-task'] })
-
+    setState(prev => ({ ...prev, startError: null, taskError: null, steps: null }))
     try {
-      const { data } = await fn()
-      setTaskId(data.task_id)
-    } catch (err: any) {
-      setStartError(err?.response?.data?.detail ?? err?.message ?? 'Failed to start suggest')
+      const { data } = await suggestApi.start(edaTaskId, reviewTaskId)
+      setState(prev => ({ ...prev, taskId: data.task_id, status: 'pending', progress: 0 }))
+      startPoll(data.task_id)
+    } catch (e: any) {
+      setState(prev => ({ ...prev, startError: e?.response?.data?.detail ?? 'Failed to start suggest' }))
     } finally {
       setStarting(false)
     }
-  }, [qc])
+  }, [startPoll])
 
-  const start        = useCallback((reviewTaskId: string) =>
-    _doStart(() => suggestApi.start(reviewTaskId)), [_doStart])
-
-  const startFromEda = useCallback((edaTaskId: string) =>
-    _doStart(() => suggestApi.startFromEda(edaTaskId)), [_doStart])
+  const startFromEda = useCallback(async (edaTaskId: string) => {
+    setStarting(true)
+    setState(prev => ({ ...prev, startError: null, taskError: null, steps: null }))
+    try {
+      const { data } = await suggestApi.startFromEda(edaTaskId)
+      setState(prev => ({ ...prev, taskId: data.task_id, status: 'pending', progress: 0 }))
+      startPoll(data.task_id)
+    } catch (e: any) {
+      setState(prev => ({ ...prev, startError: e?.response?.data?.detail ?? 'Failed to start suggest' }))
+    } finally {
+      setStarting(false)
+    }
+  }, [startPoll])
 
   const reset = useCallback(() => {
-    if (taskId) {
-      try { suggestApi.cancel(taskId) } catch { /* silent */ }
-    }
-    setTaskId(null)
-    setFinalTask(null)
-    fetchingFinal.current = false
-    setStartError(null)
-    qc.removeQueries({ queryKey: ['suggest-task'] })
-  }, [taskId, qc])
+    stopPoll()
+    setState(INITIAL)
+    setStarting(false)
+  }, [stopPoll])
 
-  const task = finalTask ?? taskQuery.data ?? null
+  useEffect(() => () => stopPoll(), [stopPoll])
 
   return {
+    taskId:     state.taskId,
+    isRunning:  state.status === 'pending' || state.status === 'running',
+    isDone:     state.status === 'done',
+    isError:    state.status === 'error',
+    progress:   state.progress,
+    steps:      state.steps,
+    startError: state.startError,
+    taskError:  state.taskError,
+    starting,
     start,
     startFromEda,
     reset,
-    starting,
-    startError,
-    taskId,
-    status:    task?.status ?? null,
-    progress:  task?.progress ?? 0,
-    steps:     task?.steps ?? null as OperationConfig[] | null,
-    astErrors: task?.ast_errors ?? null,
-    taskError: task?.error ?? null,
-    usage:     task?.usage ?? null,
-    isRunning: starting || task?.status === 'pending' || task?.status === 'running',
-    isDone:    task?.status === 'done',
-    isError:   task?.status === 'error',
   }
 }

@@ -156,9 +156,10 @@ export function PreprocessSection({
   }, [preprocess, onConfirmSuccess])
 
   const handleSuggest = useCallback(() => {
+    if (!edaTaskId) return
     if (reviewTaskId) {
-      suggest.start(reviewTaskId)
-    } else if (edaTaskId) {
+      suggest.start(reviewTaskId, edaTaskId)
+    } else {
       suggest.startFromEda(edaTaskId)
     }
   }, [reviewTaskId, edaTaskId, suggest])
@@ -195,7 +196,6 @@ export function PreprocessSection({
       <div className='px-5 py-3 border-b border-gray-100 flex items-center justify-between'>
         <h2 className='text-sm font-semibold text-gray-700'>Preprocessing Pipeline</h2>
         <div className='flex items-center gap-2'>
-
 
           {preview && !preprocess.isRunning && (
             <button
@@ -324,15 +324,6 @@ export function PreprocessSection({
             </div>
           )}
 
-          {suggest.isDone && suggest.astErrors && suggest.astErrors.length > 0 && (
-            <div className='rounded-lg bg-amber-50 border border-amber-100 px-3 py-2.5 text-xs text-amber-700'>
-              <p className='font-medium mb-1'>Some custom steps were skipped due to code errors:</p>
-              <ul className='list-disc list-inside space-y-0.5'>
-                {suggest.astErrors.map((e, i) => <li key={i}>{e}</li>)}
-              </ul>
-            </div>
-          )}
-
           {suggest.isDone && steps.length > 0 && !preprocess.isDone && (
             <div className='flex items-center gap-2 rounded-lg bg-primary-50 border border-primary-100 px-3 py-2.5 text-xs text-primary-700'>
               <span className='text-primary-400'>✦</span>
@@ -343,12 +334,12 @@ export function PreprocessSection({
           {dirty && preprocess.isDone && (
             <div className='flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2.5 text-xs text-amber-700'>
               <span className='shrink-0 mt-0.5'>⚠</span>
-              <span>Pipeline has been modified since last run. The preview below is outdated - re-run to update results before saving.</span>
+              <span>Pipeline has been modified since last run. The preview below is outdated — re-run to update results before saving.</span>
             </div>
           )}
 
           {hasIncomplete && (
-            <p className='text-[11px] text-amber-500'>Some steps are incomplete - select operation and strategy for each step before running.</p>
+            <p className='text-[11px] text-amber-500'>Some steps are incomplete — select operation and strategy for each step before running.</p>
           )}
 
           {preprocess.runError && (

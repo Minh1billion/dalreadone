@@ -42,19 +42,21 @@ def _col_supplement(col: dict) -> dict:
 
 
 def build_context_with_review(eda_raw: dict, review: dict) -> dict:
-    r = eda_raw["eda_report"]
-    n_rows = r["schema"]["n_rows"]
+    r              = eda_raw["eda_report"]
+    n_rows         = r["schema"]["n_rows"]
+    actual_columns = [col["name"] for col in r["schema"]["columns"]]
+    col_set        = set(actual_columns)
 
     eda_cols = {}
     for col in r["schema"]["columns"]:
-        name = col["name"]
-        numeric = r["univariate"].get("numeric", {}).get(name, {})
+        name        = col["name"]
+        numeric     = r["univariate"].get("numeric", {}).get(name, {})
         categorical = r["univariate"].get("categorical", {}).get(name, {})
-        dist = r.get("distributions", {}).get(name, {})
+        dist        = r.get("distributions", {}).get(name, {})
 
         entry: dict = {
             "inferred_type": col["inferred_type"],
-            "null_pct": round(col["n_nulls"] / n_rows * 100, 2),
+            "null_pct":      round(col["n_nulls"] / n_rows * 100, 2),
         }
 
         sample = col.get("first_10_unique_values", [])[:SAMPLE_VALUES_N]
@@ -78,18 +80,32 @@ def build_context_with_review(eda_raw: dict, review: dict) -> dict:
 
         eda_cols[name] = entry
 
+    drop_candidates = [
+        d for d in review.get("drop_candidates", [])
+        if d["column"] in col_set
+    ]
+    semantic_types = [
+        s for s in review.get("semantic_types", [])
+        if s["column"] in col_set
+    ]
+    column_relationships = [
+        r_ for r_ in review.get("column_relationships", [])
+        if all(c in col_set for c in r_["columns"])
+    ]
+
     return {
         "meta": {
-            "n_rows": n_rows,
-            "n_cols": r["schema"]["n_cols"],
+            "n_rows":   n_rows,
+            "n_cols":   r["schema"]["n_cols"],
+            "columns":  actual_columns,
         },
         "review": {
-            "domain": review.get("domain", {}),
-            "issues": review.get("issues", []),
-            "semantic_types": review.get("semantic_types", []),
-            "column_relationships": review.get("column_relationships", []),
-            "keep_columns": review.get("keep_columns", []),
-            "drop_candidates": review.get("drop_candidates", []),
+            "domain":               review.get("domain", {}),
+            "issues":               review.get("issues", []),
+            "semantic_types":       semantic_types,
+            "column_relationships": column_relationships,
+            "keep_columns":         review.get("keep_columns", []),
+            "drop_candidates":      drop_candidates,
         },
         "eda_supplement": eda_cols,
     }
@@ -98,14 +114,17 @@ def build_context_with_review(eda_raw: dict, review: dict) -> dict:
 def build_context_eda_only(eda_raw: dict) -> dict:
     from app.llm.chains.eda.context_builder import build_context
 
-    compact = build_context(eda_raw)
-
-    trimmed_cols = [_col_supplement(col) for col in compact["columns"]]
+    compact        = build_context(eda_raw)
+    actual_columns = [col["name"] for col in eda_raw["eda_report"]["schema"]["columns"]]
+    trimmed_cols   = [_col_supplement(col) for col in compact["columns"]]
 
     return {
-        "meta": compact["meta"],
-        "columns": trimmed_cols,
+        "meta": {
+            **compact["meta"],
+            "columns": actual_columns,
+        },
+        "columns":       trimmed_cols,
         "datetime_cols": compact["datetime_cols"],
-        "correlations": compact["correlations"],
-        "quality": compact["quality"],
+        "correlations":  compact["correlations"],
+        "quality":       compact["quality"],
     }
