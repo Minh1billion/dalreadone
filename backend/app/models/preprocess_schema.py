@@ -173,3 +173,8 @@ class PreprocessConfirmResponse(BaseModel):
     file_id: int
     filename: str
     project_id: int
+    
+
+class SuggestRequest(BaseModel):
+    eda_task_id: str
+    review_task_id: str | None = None

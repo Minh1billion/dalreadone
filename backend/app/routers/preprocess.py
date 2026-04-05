@@ -8,6 +8,7 @@ from app.models.preprocess_schema import (
     PreprocessRunRequest,
     PreprocessTaskResponse,
     PreprocessConfirmResponse,
+    SuggestRequest,
 )
 from app.services.preprocess_service import (
     create_preprocess_task,
@@ -16,6 +17,9 @@ from app.services.preprocess_service import (
     confirm_preprocess_task,
     PREPROCESS_NS,
     RESULT_NS,
+    create_suggest_task,
+    get_suggest_task,
+    run_suggest_task,
     SUGGEST_NS,
 )
 from app.storage import redis
@@ -75,3 +79,50 @@ def cancel_preprocess(
         raise HTTPException(status_code=403, detail="Not authorized")
     redis.delete(PREPROCESS_NS, task_id)
     redis.delete(RESULT_NS, task_id)
+ 
+ 
+def _run_suggest_background(task_id: str) -> None:
+    run_suggest_task(task_id)
+ 
+ 
+@router.post("/suggest", status_code=202)
+def start_suggest(
+    request: SuggestRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+):
+    task = create_suggest_task(
+        eda_task_id=request.eda_task_id,
+        user_id=current_user.id,
+        review_task_id=request.review_task_id,
+    )
+    background_tasks.add_task(_run_suggest_background, task["task_id"])
+    return {"task_id": task["task_id"]}
+ 
+ 
+@router.get("/suggest/{task_id}")
+def get_suggest_status(
+    task_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    task  = get_suggest_task(task_id, current_user.id)
+    done  = task["status"] == "done"
+    error = task["status"] == "error"
+    return {
+        "task_id":        task["task_id"],
+        "status":         task["status"],
+        "progress":       task["progress"],
+        "result":         task["result"] if done  else None,
+        "error":          task["error"]  if error else None,
+    }
+ 
+ 
+@router.delete("/suggest/{task_id}", status_code=204)
+def cancel_suggest(
+    task_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    task = redis.get(SUGGEST_NS, task_id)
+    if task and task["user_id"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    redis.delete(SUGGEST_NS, task_id)

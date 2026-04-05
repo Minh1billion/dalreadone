@@ -28,6 +28,7 @@ from app.pipelines.preprocess import (
     CustomCodeOperation, CustomCodeStrategy,
 )
 from app.models.preprocess_schema import PreprocessRunRequest, OperationConfig
+from app.llm.chains.preprocess.pipeline import suggest as llm_suggest
 
 PREPROCESS_NS  = "preprocess_task"
 PREPROCESS_TTL = Config.PREPROCESS_TASK_TTL
@@ -35,12 +36,21 @@ PREPROCESS_TTL = Config.PREPROCESS_TASK_TTL
 RESULT_NS  = "preprocess_result"
 RESULT_TTL = 60 * 30
 
-REVIEW_NS  = "review_task"
-EDA_NS     = "eda_task"
-SUGGEST_NS = "suggest_task"
+REVIEW_NS   = "review_task"
+EDA_NS      = "eda_task"
+SUGGEST_NS  = "suggest_task"
 SUGGEST_TTL = Config.PREPROCESS_TASK_TTL
 
 PREVIEW_ROWS = 50
+
+
+def _get_task(ns: str, task_id: str, user_id: int) -> dict:
+    task = redis.get(ns, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task["user_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    return task
 
 
 def _task_dict(task_id: str, file_id: int, user_id: int, steps_raw: list[dict]) -> dict[str, Any]:
@@ -248,3 +258,89 @@ def confirm_preprocess_task(task_id: str, user_id: int, db: Session) -> File:
     redis.delete(RESULT_NS, task_id)
 
     return file_record
+
+
+def _suggest_task_dict(
+    task_id: str, eda_task_id: str, review_task_id: str | None, user_id: int
+) -> dict[str, Any]:
+    return {
+        "task_id":        task_id,
+        "eda_task_id":    eda_task_id,
+        "review_task_id": review_task_id,
+        "user_id":        user_id,
+        "status":         "pending",
+        "progress":       0,
+        "result":         None,
+        "error":          None,
+        "created_at":     datetime.utcnow().isoformat(),
+    }
+
+
+def create_suggest_task(
+    eda_task_id: str,
+    user_id: int,
+    review_task_id: str | None = None,
+) -> dict:
+    eda_task = _get_task(EDA_NS, eda_task_id, user_id)
+    if eda_task["status"] != "done":
+        raise HTTPException(
+            status_code=409,
+            detail=f"EDA task is '{eda_task['status']}', must be 'done'",
+        )
+    if eda_task["result"] is None:
+        raise HTTPException(status_code=409, detail="EDA result is empty")
+
+    if review_task_id is not None:
+        review_task = _get_task(REVIEW_NS, review_task_id, user_id)
+        if review_task["status"] != "done":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Review task is '{review_task['status']}', must be 'done'",
+            )
+
+    task_id = str(uuid.uuid4())
+    task = _suggest_task_dict(task_id, eda_task_id, review_task_id, user_id)
+    redis.set(SUGGEST_NS, task_id, task, ttl=SUGGEST_TTL)
+    return task
+
+
+def get_suggest_task(task_id: str, user_id: int) -> dict:
+    return _get_task(SUGGEST_NS, task_id, user_id)
+
+
+def run_suggest_task(task_id: str) -> None:
+    task = redis.get(SUGGEST_NS, task_id)
+    if not task:
+        return
+
+    def _update(progress: int) -> None:
+        task["status"]   = "running"
+        task["progress"] = progress
+        redis.set(SUGGEST_NS, task_id, task, ttl=SUGGEST_TTL)
+
+    try:
+        _update(10)
+
+        eda_task = redis.get(EDA_NS, task["eda_task_id"])
+        if not eda_task or eda_task["result"] is None:
+            raise ValueError("EDA result not found in cache")
+
+        review: dict | None = None
+        if task["review_task_id"]:
+            review_task = redis.get(REVIEW_NS, task["review_task_id"])
+            if review_task and review_task.get("result"):
+                review = review_task["result"]
+
+        _update(30)
+
+        steps = llm_suggest(eda_raw=eda_task["result"], review=review)
+
+        task["status"]   = "done"
+        task["progress"] = 100
+        task["result"]   = steps
+        redis.set(SUGGEST_NS, task_id, task, ttl=SUGGEST_TTL)
+
+    except Exception as e:
+        task["status"] = "error"
+        task["error"]  = str(e)
+        redis.set(SUGGEST_NS, task_id, task, ttl=SUGGEST_TTL)
