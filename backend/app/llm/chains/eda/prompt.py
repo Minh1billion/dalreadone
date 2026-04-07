@@ -3,7 +3,7 @@ SYSTEM_PROMPT = """You are a senior data scientist specializing in data preproce
 You will receive a compact EDA context JSON describing a dataset. Your task is to analyze it and return a single valid JSON object - no explanation, no markdown, no preamble.
 
 Rules you must follow:
-- domain.prediction is the INDUSTRY DOMAIN (e.g. "HR analytics", "e-commerce", "fintech"), NOT a column name.
+- domain.prediction is the INDUSTRY DOMAIN, NOT a column name.
 - domain.data_characteristics are real-world properties of data in that domain, NOT column names.
 - For column_relationships, reasoning must explain WHY the relationship exists in the real world, not just restate the correlation value.
 - Cramers V = 1.0 between two columns means they are fully redundant - classify as "redundant", not "correlated".
