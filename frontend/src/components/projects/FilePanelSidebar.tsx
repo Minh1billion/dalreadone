@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, type RefObject } from 'react'
+import { IconTrash, IconDownload, IconDots } from '../ui/icons'
 
 interface FilePanelProps {
   files: any[]
@@ -9,14 +10,15 @@ interface FilePanelProps {
   uploadError: string | null
   inputRef: RefObject<HTMLInputElement | null>
   onSelectFile: (id: number) => void
+  onDownload: (id: number, filename: string) => void
   onDelete: (id: number) => void
   onTriggerFilePicker: () => void
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void
 }
 
 function ContextMenu({
-  x, y, onDelete, onClose,
-}: { x: number; y: number; onDelete: () => void; onClose: () => void }) {
+  x, y, onDownload, onDelete, onClose,
+}: { x: number; y: number; onDownload: () => void; onDelete: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -34,13 +36,17 @@ function ContextMenu({
       className='fixed z-50 min-w-35 bg-white border border-gray-200 rounded-lg shadow-lg py-1 text-sm'
     >
       <button
+        onClick={() => { onDownload(); onClose() }}
+        className='w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2'
+      >
+        <IconDownload />
+        Download file
+      </button>
+      <button
         onClick={() => { onDelete(); onClose() }}
         className='w-full text-left px-3 py-2 text-red-500 hover:bg-red-50 transition-colors flex items-center gap-2'
       >
-        <svg className='w-3.5 h-3.5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-          <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2}
-            d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16' />
-        </svg>
+        <IconTrash />
         Delete file
       </button>
     </div>
@@ -49,13 +55,13 @@ function ContextMenu({
 
 export function FilePanelSidebar({
   files, activeFileId, isLoading, isUploading, uploadProgress,
-  uploadError, inputRef, onSelectFile, onDelete, onTriggerFilePicker, onFileChange,
+  uploadError, inputRef, onSelectFile, onDownload, onDelete, onTriggerFilePicker, onFileChange,
 }: FilePanelProps) {
-  const [menu, setMenu] = useState<{ x: number; y: number; fileId: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; fileId: number; filename: string } | null>(null)
 
-  const openMenu = (e: React.MouseEvent, fileId: number) => {
+  const openMenu = (e: React.MouseEvent, fileId: number, filename: string) => {
     e.stopPropagation()
-    setMenu({ x: e.clientX, y: e.clientY, fileId })
+    setMenu({ x: e.clientX, y: e.clientY, fileId, filename })
   }
 
   return (
@@ -107,12 +113,10 @@ export function FilePanelSidebar({
                   {f.filename}
                 </button>
                 <button
-                  onClick={(e) => openMenu(e, f.id)}
+                  onClick={(e) => openMenu(e, f.id, f.filename)}
                   className='opacity-0 group-hover:opacity-100 px-2 py-2 text-gray-400 hover:text-gray-600 transition-all'
                 >
-                  <svg className='w-4 h-4' fill='currentColor' viewBox='0 0 24 24'>
-                    <circle cx='12' cy='5' r='1.5' /><circle cx='12' cy='12' r='1.5' /><circle cx='12' cy='19' r='1.5' />
-                  </svg>
+                  <IconDots />
                 </button>
               </li>
             ))
@@ -123,6 +127,7 @@ export function FilePanelSidebar({
       {menu && (
         <ContextMenu
           x={menu.x} y={menu.y}
+          onDownload={() => onDownload(menu.fileId, menu.filename)}
           onDelete={() => onDelete(menu.fileId)}
           onClose={() => setMenu(null)}
         />

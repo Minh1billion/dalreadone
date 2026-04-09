@@ -96,6 +96,16 @@ export function useFilePanel({ projectId, activeFileId, onSelectFile }: Options)
     }
   }
 
+  async function handleDownload(fileId: number, filename: string) {
+    const { data } = await filesApi.download(projectId, fileId)
+    const url = URL.createObjectURL(new Blob([data]))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   async function handleDelete(fileId: number) {
     if (activeFileId === fileId) onSelectFile(0)
     await deleteMutation.mutateAsync(fileId)
@@ -117,6 +127,7 @@ export function useFilePanel({ projectId, activeFileId, onSelectFile }: Options)
     triggerFilePicker,
     triggerRefresh,
     handleFileChange,
+    handleDownload,
     handleDelete,
     preview:        previewQuery.data ?? null,
     previewLoading: previewQuery.isPending,

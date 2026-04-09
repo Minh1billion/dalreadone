@@ -72,6 +72,7 @@ export default function ProjectPage() {
             uploadError={panel.uploadError}
             inputRef={panel.inputRef}
             onSelectFile={(id) => { setActiveFileId(id === activeFileId ? null : id); eda.reset(); }}
+            onDownload={panel.handleDownload}
             onDelete={panel.handleDelete}
             onTriggerFilePicker={panel.triggerFilePicker}
             onFileChange={panel.handleFileChange}

@@ -29,6 +29,11 @@ export const filesApi = {
     })
   },
 
+  download: (projectId: number, fileId: number) =>
+    api.get(`/projects/${projectId}/files/${fileId}/download`, {
+      responseType: 'blob',
+    }),
+
   delete: (projectId: number, fileId: number) =>
     api.delete(`/projects/${projectId}/files/${fileId}`),
 
